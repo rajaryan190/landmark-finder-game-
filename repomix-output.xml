@@ -1,0 +1,2641 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+eslint.config.js
+index.html
+package.json
+postcss.config.js
+src/App.tsx
+src/components/Game.tsx
+src/components/Landmark.tsx
+src/components/Map.tsx
+src/components/ScoreBoard.tsx
+src/components/StartScreen.tsx
+src/data/gameData.ts
+src/index.css
+src/main.tsx
+src/types/index.ts
+src/utils/helpers.ts
+src/utils/sound.ts
+src/vite-env.d.ts
+tailwind.config.js
+tsconfig.app.json
+tsconfig.json
+tsconfig.node.json
+vite.config.ts
+vite.config.ts.timestamp-1746989700046-e81f6865a28918.mjs
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="eslint.config.js">
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['dist'] },
+  {
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      globals: globals.browser,
+    },
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+    },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'react-refresh/only-export-components': [
+        'warn',
+        { allowConstantExport: true },
+      ],
+    },
+  }
+);
+</file>
+
+<file path="index.html">
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;700&display=swap">
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Country Landmark Challenge</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+</file>
+
+<file path="postcss.config.js">
+export default {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+};
+</file>
+
+<file path="src/App.tsx">
+import React from 'react';
+import { Game } from './components/Game';
+
+// This is an SVG background from Hero Patterns (Grid pattern)
+// Using it directly in the style object for simplicity.
+const backgroundStyle = {
+  backgroundColor: '#1e293b', // slate-800
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23334155' fill-opacity='0.4'%3E%3Cpath d='M0 38.59l2.83-2.83 1.41 1.41L1.41 40H0v-1.41zM0 1.4l2.83 2.83 1.41-1.41L1.41 0H0v1.41zM38.59 40l-2.83-2.83 1.41-1.41L40 38.59V40h-1.41zM40 1.41l-2.83 2.83-1.41-1.41L38.59 0H40v1.41zM20 18.6l2.83-2.83 1.41 1.41L21.41 20l2.83 2.83-1.41 1.41L20 21.41l-2.83 2.83-1.41-1.41L18.59 20l-2.83-2.83 1.41-1.41L20 18.59z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
+};
+
+function App() {
+  return (
+    <div style={backgroundStyle} className="min-h-screen flex items-center justify-center  font-sans">
+      <Game />
+    </div>
+  );
+}
+
+export default App;
+</file>
+
+<file path="src/components/Game.tsx">
+import React, { useState, useEffect, useCallback } from 'react';
+import { GameMap } from './Map';
+import { Landmark } from './Landmark';
+import { ScoreBoard } from './ScoreBoard';
+import { StartScreen } from './StartScreen';
+import { gameData as allGameData } from '../data/gameData';
+import { shuffle, calculateDistance, calculateBearing, getDirection } from '../utils/helpers';
+import { preloadSounds, playSound, toggleMute } from '../utils/sound';
+import { LandmarkData } from '../types';
+import { Trophy, HelpCircle, Volume2, VolumeX, Star, Award, Users, ShieldX } from 'lucide-react';
+
+type GameState = 'start' | 'playing' | 'levelComplete' | 'gameOver';
+type GameMode = 'singlePlayer' | 'twoPlayer';
+type GameScope = 'worldwide' | 'continent';
+type GameOverReason = 'questions_end' | 'level_fail';
+
+// --- DEFINE A TYPE FOR GAME OPTIONS FOR REUSABILITY ---
+type GameOptions = {
+  mode: GameMode;
+  scope: GameScope;
+  continent?: string;
+};
+
+const LEVEL_CONFIG = [
+  { count: 10, name: 'Level 1', passScore: 8 },
+  { count: 25, name: 'Level 2', passScore: 20 },
+];
+const cumulativeQuestions = LEVEL_CONFIG.reduce((acc, level, i) => { acc.push((i > 0 ? acc[i - 1] : 0) + level.count); return acc; }, [] as number[]);
+export type HintCategory = 'flag' | 'continent' | 'neighbors' | 'language';
+export interface ActiveHint { category: HintCategory; text: string; imageUrl?: string; }
+
+const HINTS_SINGLE_PLAYER = 5;
+const HINTS_TWO_PLAYER = 8;
+
+export const Game: React.FC = () => {
+  const [gameState, setGameState] = useState<GameState>('start');
+  const [gameMode, setGameMode] = useState<GameMode>('singlePlayer');
+  const [gameScope, setGameScope] = useState<GameScope>('worldwide');
+  const [selectedContinent, setSelectedContinent] = useState<string | null>(null);
+  const [shuffledGameData, setShuffledGameData] = useState<LandmarkData[]>(() => shuffle([...allGameData]));
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [currentLevel, setCurrentLevel] = useState(0);
+  const [scores, setScores] = useState({ player1: 0, player2: 0 });
+  const [currentPlayer, setCurrentPlayer] = useState<1 | 2>(1);
+  const [revealedCountries, setRevealedCountries] = useState<string[]>([]);
+  const [feedback, setFeedback] = useState<{ status: 'correct' | 'incorrect' | null, message: string }>({ status: null, message: '' });
+  const [availableHints, setAvailableHints] = useState(HINTS_SINGLE_PLAYER);
+  const [activeHint, setActiveHint] = useState<ActiveHint | null>(null);
+  const [shownHintsForCurrentQuestion, setShownHintsForCurrentQuestion] = useState<HintCategory[]>([]);
+  const [isMuted, setIsMuted] = useState(false);
+  const [justRevealedCountry, setJustRevealedCountry] = useState<string | null>(null);
+  const [highScore, setHighScore] = useState(0);
+  const [isNewHighScore, setIsNewHighScore] = useState(false);
+  const [correctAnswersThisLevel, setCorrectAnswersThisLevel] = useState(0);
+  const [gameOverReason, setGameOverReason] = useState<GameOverReason>('questions_end');
+
+  useEffect(() => {
+    const savedHighScore = localStorage.getItem('landmarkChallengeHighScore');
+    if (savedHighScore) setHighScore(parseInt(savedHighScore, 10));
+    preloadSounds();
+  }, []);
+
+  const currentLandmark = shuffledGameData[currentQuestionIndex];
+  
+  // --- CHANGE 1: RESTARTGAME NOW ACCEPTS OPTIONS DIRECTLY ---
+  // This makes it a pure setup function and removes dependency on async state updates.
+  const restartGame = (options: GameOptions) => {
+    // Set the game state based on the provided options
+    setGameMode(options.mode);
+    setGameScope(options.scope);
+    setSelectedContinent(options.continent || null);
+
+    // Filter questions based on the provided options, NOT the component state
+    let questions = [...allGameData];
+    if (options.scope === 'continent' && options.continent) {
+      questions = allGameData.filter(q => q.continent === options.continent);
+    }
+
+    if (questions.length === 0) {
+      console.error(`No landmarks found for scope: ${options.scope}, continent: ${options.continent}`);
+      setGameState('start'); // Go back to start screen if no questions found
+      return;
+    }
+
+    // Reset all game variables
+    setShuffledGameData(shuffle(questions));
+    setCurrentQuestionIndex(0);
+    setCurrentLevel(0);
+    setScores({ player1: 0, player2: 0 });
+    setCurrentPlayer(1);
+    setRevealedCountries([]);
+    setFeedback({ status: null, message: '' });
+    setGameState('playing');
+    setAvailableHints(options.mode === 'singlePlayer' ? HINTS_SINGLE_PLAYER : HINTS_TWO_PLAYER);
+    setActiveHint(null);
+    setShownHintsForCurrentQuestion([]);
+    setIsNewHighScore(false);
+    setCorrectAnswersThisLevel(0);
+  };
+
+  // --- CHANGE 2: HANDLESTARTGAME IS NOW SIMPLER ---
+  // It just calls restartGame with the options from the start screen. No more setTimeout trick.
+  const handleStartGame = (options: GameOptions) => {
+    playSound('click');
+    restartGame(options);
+  };
+
+  const handleGameOver = useCallback((reason: GameOverReason = 'questions_end') => {
+    setGameOverReason(reason);
+    if (gameMode === 'singlePlayer' && scores.player1 > highScore) {
+      setIsNewHighScore(true);
+      setHighScore(scores.player1);
+      localStorage.setItem('landmarkChallengeHighScore', scores.player1.toString());
+    } else {
+      setIsNewHighScore(false);
+    }
+    setGameState('gameOver');
+  }, [scores.player1, highScore, gameMode]);
+
+  const advanceQuestion = useCallback(() => {
+    setActiveHint(null);
+    setShownHintsForCurrentQuestion([]);
+    setJustRevealedCountry(null);
+    if (gameMode === 'twoPlayer') setRevealedCountries([]);
+    if (currentQuestionIndex + 1 < shuffledGameData.length) {
+      setCurrentQuestionIndex(prevIndex => prevIndex + 1);
+    } else {
+      handleGameOver('questions_end');
+    }
+  }, [currentQuestionIndex, shuffledGameData.length, handleGameOver, gameMode]);
+
+  const goToLevelComplete = () => {
+    setGameState('levelComplete');
+    const hintsToAdd = gameMode === 'singlePlayer' ? HINTS_SINGLE_PLAYER : HINTS_TWO_PLAYER;
+    setAvailableHints(prev => prev + hintsToAdd);
+    setCurrentLevel(prevLevel => prevLevel + 1);
+    setCorrectAnswersThisLevel(0);
+    setTimeout(() => {
+      setGameState('playing');
+      advanceQuestion();
+    }, 3000);
+  };
+
+  const endTurn = (wasCorrect: boolean) => {
+    setTimeout(() => {
+      setFeedback({ status: null, message: '' });
+      const isEndOfLevel = (currentQuestionIndex + 1) === cumulativeQuestions[currentLevel];
+      
+      if (gameMode === 'singlePlayer') {
+        if (gameScope === 'worldwide' && isEndOfLevel) {
+          const passScore = LEVEL_CONFIG[currentLevel].passScore;
+          if (correctAnswersThisLevel >= passScore) {
+            goToLevelComplete();
+          } else {
+            handleGameOver('level_fail');
+          }
+        } else {
+          advanceQuestion();
+        }
+        return;
+      }
+
+      if (wasCorrect) {
+        setCurrentPlayer(prev => (prev === 1 ? 2 : 1));
+        advanceQuestion();
+      } else {
+        if (currentPlayer === 1) {
+          setCurrentPlayer(2);
+        } else {
+          setCurrentPlayer(1);
+          advanceQuestion();
+        }
+      }
+    }, 2000);
+  };
+
+  const handleCountryClick = (countryName: string, clickedCountryCentroid: [number, number] | null) => {
+    if (gameState !== 'playing' || feedback.status !== null || !currentLandmark) return;
+    if (countryName === currentLandmark.country) {
+      playSound('correct');
+      setJustRevealedCountry(countryName);
+      setScores(prev => ({ ...prev, [`player${currentPlayer}`]: prev[`player${currentPlayer}`] + 1 }));
+      if (gameMode === 'singlePlayer') {
+        setCorrectAnswersThisLevel(prev => prev + 1);
+        setRevealedCountries(prev => [...prev, currentLandmark.country]);
+      } else {
+        setRevealedCountries([currentLandmark.country]);
+      }
+      setFeedback({ status: 'correct', message: `Correct! Well done Player ${currentPlayer}!` });
+      endTurn(true);
+    } else {
+      playSound('incorrect');
+      let incorrectMessage = `Incorrect, Player ${currentPlayer}. That's ${countryName}.`;
+      const targetLat = currentLandmark.latitude;
+      const targetLon = currentLandmark.longitude;
+      if (typeof targetLat === 'number' && typeof targetLon === 'number' && clickedCountryCentroid) {
+        const [clickedLon, clickedLat] = clickedCountryCentroid;
+        const distance = calculateDistance(clickedLat, clickedLon, targetLat, targetLon);
+        const bearing = calculateBearing(clickedLat, clickedLon, targetLat, targetLon);
+        const direction = getDirection(bearing);
+        incorrectMessage = `That's ${countryName}. You are approx. ${distance} km ${direction} from the target.`;
+      }
+      setFeedback({ status: 'incorrect', message: incorrectMessage });
+      endTurn(false);
+    }
+  };
+
+  const handleHintRequest = () => {
+    if (availableHints <= 0 || !currentLandmark || activeHint) { return; }
+    playSound('click');
+    const possibleHints: HintCategory[] = [];
+    if (currentLandmark.countryCode && !shownHintsForCurrentQuestion.includes('flag')) possibleHints.push('flag');
+    if (currentLandmark.continent && !shownHintsForCurrentQuestion.includes('continent')) possibleHints.push('continent');
+    if (currentLandmark.neighbors && currentLandmark.neighbors.length > 0 && !shownHintsForCurrentQuestion.includes('neighbors')) possibleHints.push('neighbors');
+    if (currentLandmark.languages && currentLandmark.languages.length > 0 && !shownHintsForCurrentQuestion.includes('language')) possibleHints.push('language');
+    if (possibleHints.length === 0) {
+      setFeedback({ status: 'incorrect', message: 'No more unique hints available for this landmark!' });
+      setTimeout(() => setFeedback({ status: null, message: '' }), 2000);
+      return; 
+    }
+    const selectedCategory = possibleHints[Math.floor(Math.random() * possibleHints.length)];
+    let hintText = '';
+    let hintImageUrl: string | undefined = undefined;
+    switch (selectedCategory) {
+        case 'flag':
+            hintText = `This is the flag of the country.`;
+            hintImageUrl = `https://flagsapi.com/${currentLandmark.countryCode}/flat/64.png`;
+            break;
+        case 'continent':
+            hintText = `This landmark is in a country on the continent of ${currentLandmark.continent}.`;
+            break;
+        case 'neighbors':
+            const neighbors = currentLandmark.neighbors || [];
+            hintText = neighbors.length > 0 ? `This country borders ${neighbors.slice(0, 2).join(', ')}${neighbors.length > 2 ? ' and others' : ''}.` : `This country is an island nation.`;
+            break;
+        case 'language':
+            const languages = currentLandmark.languages || [];
+            hintText = languages.length > 0 ? `A primary language spoken here is ${languages.join(', ')}.` : `Language information is not available.`;
+            break;
+    }
+    setActiveHint({ category: selectedCategory, text: hintText, imageUrl: hintImageUrl });
+    setAvailableHints(prev => prev - 1);
+    setShownHintsForCurrentQuestion(prev => [...prev, selectedCategory]);
+  };
+
+  const handleToggleMute = () => { playSound('click'); setIsMuted(toggleMute()); };
+
+  if (gameState === 'start') { return <StartScreen onStartGame={handleStartGame} />; }
+
+  if (gameState === 'gameOver') {
+    const playAgainOptions = {
+        mode: gameMode,
+        scope: gameScope,
+        continent: selectedContinent || undefined
+    };
+    if (gameMode === 'twoPlayer') {
+        let winnerMessage;
+        if (scores.player1 > scores.player2) winnerMessage = "Player 1 Wins!";
+        else if (scores.player2 > scores.player1) winnerMessage = "Player 2 Wins!";
+        else winnerMessage = "It's a Tie!";
+        return (
+            <div className="w-full max-w-4xl bg-slate-800/80 rounded-2xl shadow-xl p-8 text-center text-white animate-fade-in border border-slate-700/50">
+                <Users size={80} className="text-yellow-400 mx-auto mb-6" />
+                <h1 className="text-4xl md:text-5xl font-bold text-yellow-400 mb-4">{winnerMessage}</h1>
+                <div className="flex justify-around items-center my-8">
+                    <div><p className="text-lg font-bold text-blue-300">Player 1</p><p className="text-5xl md:text-6xl font-bold">{scores.player1}</p></div>
+                    <div><p className="text-lg font-bold text-green-300">Player 2</p><p className="text-5xl md:text-6xl font-bold">{scores.player2}</p></div>
+                </div>
+                {/* --- CHANGE 3: "PLAY AGAIN" BUTTON NOW USES THE NEW LOGIC --- */}
+                <button onClick={() => { playSound('click'); restartGame(playAgainOptions); }} className="mt-8 px-10 py-4 bg-green-600 text-white text-xl md:text-2xl font-bold rounded-xl shadow-lg hover:bg-green-700 transition-all duration-300 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400">Play Again</button>
+            </div>
+        );
+    }
+    const currentPassScore = LEVEL_CONFIG[currentLevel].passScore;
+    const levelName = LEVEL_CONFIG[currentLevel].name;
+    return (
+        <div className="w-full max-w-4xl bg-slate-800/80 rounded-2xl shadow-xl p-8 text-center text-white animate-fade-in border border-slate-700/50">
+            {gameOverReason === 'level_fail' ? (
+                <>
+                    <ShieldX size={80} className="text-red-400 mx-auto mb-6" />
+                    <h1 className="text-4xl md:text-5xl font-bold text-red-400 mb-4">Level Failed</h1>
+                    <p className="text-lg md:text-xl text-slate-300 mb-8">You needed <span className="font-bold text-white">{currentPassScore}</span> correct answers to pass {levelName}, but you only got <span className="font-bold text-white">{correctAnswersThisLevel}</span>.</p>
+                </>
+            ) : (
+                <>
+                    <Trophy size={80} className="text-yellow-400 mx-auto mb-6" />
+                    <h1 className="text-4xl md:text-5xl font-bold text-yellow-400 mb-4">Game Over!</h1>
+                    <p className="text-lg md:text-xl text-slate-300 mb-8">You finished with a final score of:</p>
+                    <p className="text-6xl md:text-7xl font-bold mb-8">{scores.player1}</p>
+                    {isNewHighScore && <div className="bg-yellow-500/20 border border-yellow-500 text-yellow-300 p-4 rounded-lg mb-8 flex items-center justify-center gap-3"><Star size={24} /> <span className="font-bold text-xl">New High Score!</span></div>}
+                    <p className="text-sm uppercase text-slate-400">High Score: <span className="text-2xl font-bold text-white">{highScore}</span></p>
+                </>
+            )}
+            {/* --- CHANGE 3: "TRY AGAIN" BUTTON NOW USES THE NEW LOGIC --- */}
+            <button onClick={() => { playSound('click'); restartGame(playAgainOptions); }} className="mt-8 px-10 py-4 bg-green-600 text-white text-xl md:text-2xl font-bold rounded-xl shadow-lg hover:bg-green-700 transition-all hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400">Try Again</button>
+        </div>
+    );
+  }
+
+  if (gameState === 'levelComplete') {
+    return (
+        <div className="w-full max-w-4xl bg-slate-800/80 rounded-2xl shadow-xl p-8 text-center text-white animate-fade-in border border-slate-700/50">
+            <div className="mb-6 flex justify-center"><Award size={80} className="text-green-400" /></div>
+            <h1 className="text-4xl md:text-5xl font-bold text-green-400 mb-4">Level {currentLevel} Complete!</h1>
+            <p className="text-lg md:text-xl text-slate-300 mb-2">Your current score is <span className="font-bold text-white">{scores.player1}</span>.</p>
+            <p className="text-lg md:text-xl text-slate-300">You've earned <span className="font-bold text-white">{gameMode === 'singlePlayer' ? HINTS_SINGLE_PLAYER : HINTS_TWO_PLAYER}</span> new hints!</p>
+            <p className="mt-10 text-xl md:text-2xl text-slate-400 animate-pulse">Get ready for {LEVEL_CONFIG[currentLevel]?.name}...</p>
+        </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-7xl bg-slate-800/80 rounded-2xl shadow-xl transition-all duration-500 backdrop-blur-sm border border-slate-700/50 flex flex-col lg:grid lg:grid-cols-3 lg:gap-6 lg:h-[90vh] lg:max-h-[850px] p-2 sm:p-4 lg:p-6 gap-4">
+      <div className="absolute top-4 right-4 z-20">
+          <button onClick={handleToggleMute} className="p-3 bg-slate-800/80 rounded-full shadow-md hover:bg-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-yellow-400" title={isMuted ? "Unmute" : "Mute"}>
+              {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+          </button>
+      </div>
+      
+      <div className="aspect-square sm:aspect-video lg:aspect-auto lg:col-span-2 w-full h-full lg:rounded-xl overflow-hidden">
+        <div className="w-full h-full rounded-xl overflow-hidden">
+            <GameMap 
+              onCountryClick={handleCountryClick} 
+              revealedCountries={revealedCountries} 
+              correctCountry={currentLandmark?.country || ''} 
+              justRevealedCountry={justRevealedCountry}
+              gameScope={gameScope}
+              selectedContinent={selectedContinent}
+            />
+        </div>
+      </div>
+
+      <div className="lg:col-span-1 w-full h-full flex flex-col gap-6 overflow-y-auto lg:pr-2">
+        {currentLandmark && <Landmark landmark={currentLandmark} feedback={feedback} activeHint={activeHint} />}
+        
+        <div className="flex flex-col space-y-6">
+          <ScoreBoard 
+            scores={scores} 
+            currentQuestion={currentQuestionIndex + 1} 
+            totalQuestions={shuffledGameData.length} 
+            level={currentLevel + 1} 
+            availableHints={availableHints} 
+            gameMode={gameMode} 
+            currentPlayer={currentPlayer} 
+            gameScope={gameScope}
+            selectedContinent={selectedContinent}
+          />
+          {currentLandmark && (
+            <button 
+              onClick={handleHintRequest} 
+              disabled={availableHints <= 0 || !!activeHint || !currentLandmark} 
+              className="w-full flex items-center justify-center px-6 py-3 bg-yellow-500 text-slate-900 font-bold rounded-lg shadow-md hover:bg-yellow-400 disabled:bg-gray-500 disabled:text-gray-300 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400"
+            >
+              <HelpCircle size={20} className="mr-2" /> 
+              Get a Hint ({availableHints} left)
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+</file>
+
+<file path="src/components/Landmark.tsx">
+import React from "react";
+import { LandmarkData } from "../types";
+import { ActiveHint } from "./Game";
+import {
+  MapPin,
+  Flag,
+  Globe2,
+  Languages,
+  MapPinned as NeighborsIcon,
+} from "lucide-react";
+
+interface LandmarkProps {
+  landmark: LandmarkData;
+  feedback: { status: "correct" | "incorrect" | null; message: string };
+  activeHint: ActiveHint | null;
+}
+
+const HintIconDisplay: React.FC<{ category: ActiveHint["category"] }> = ({
+  category,
+}) => {
+  switch (category) {
+    case "flag":
+      return <Flag size={18} className="mr-2 text-blue-400 shrink-0" />;
+    case "continent":
+      return <Globe2 size={18} className="mr-2 text-green-400 shrink-0" />;
+    case "neighbors":
+      return (
+        <NeighborsIcon size={18} className="mr-2 text-purple-400 shrink-0" />
+      );
+    case "language":
+      return <Languages size={18} className="mr-2 text-red-400 shrink-0" />;
+    default:
+      return null;
+  }
+};
+
+export const Landmark: React.FC<LandmarkProps> = ({
+  landmark,
+  feedback,
+  activeHint,
+}) => {
+  let feedbackClasses = "";
+  let feedbackAnimation = "";
+
+  if (feedback.status === "correct") {
+    feedbackClasses = "bg-green-500/20 border-green-500 text-green-300";
+  } else if (feedback.status === "incorrect") {
+    feedbackClasses = "bg-red-500/20 border-red-500 text-red-300";
+    feedbackAnimation = "animate-shake"; // Apply shake animation on incorrect
+  }
+
+  return (
+    <div className={`relative flex flex-col h-full ${feedbackAnimation}`}>
+      <div className="relative overflow-hidden rounded-lg h-[200px] md:h-[300px] bg-gray-700">
+        <img
+          src={landmark.imageUrl}
+          alt={`Landmark: ${landmark.landmark}`}
+          className="w-full h-full object-cover"
+        />
+        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4">
+          <div className="flex items-center text-white">
+            <MapPin size={20} className="mr-2" />
+            <h3 className="text-xl font-semibold">{landmark.landmark}</h3>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-1 flex-grow flex flex-col">
+        <h3 className="text-l font-semibold text-slate-100 ">
+          Which country is this landmark in?
+        </h3>
+
+        <div className="flex-grow min-h-[10px]">
+          {" "}
+          {/* Give a min-height to prevent layout shift */}
+          {activeHint && (
+            <div className="mt-1 p-3 border border-blue-400/50 bg-blue-500/10 rounded-lg transition-all duration-300 animate-fade-in">
+              <div className="flex items mb-1">
+                <HintIconDisplay category={activeHint.category} />
+                <strong className="text-blue-300">
+                  Hint:{" "}
+                  {activeHint.category.charAt(0).toUpperCase() +
+                    activeHint.category.slice(1)}
+                </strong>
+              </div>
+              {activeHint.imageUrl && (
+                <img
+                  src={activeHint.imageUrl}
+                  alt={`${activeHint.category} hint`}
+                  className="my-2 h-10 border border-gray-600"
+                  onError={(e) => (e.currentTarget.style.display = "none")}
+                />
+                
+              )}
+              <p className="text-sm text-slate-300 pl-7">{activeHint.text}</p>
+            </div>
+          )}
+          {feedback.message && !activeHint && (
+            <div
+              className={`mt-4 p-3 border rounded-lg ${feedbackClasses} transition-all duration-300 animate-fade-in font-semibold`}
+            >
+              {feedback.message}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+</file>
+
+<file path="src/components/Map.tsx">
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { geoMercator, geoPath } from 'd3-geo';
+import { feature } from 'topojson-client';
+import { CountryFeature } from '../types';
+import { ZoomIn, ZoomOut, Maximize2, Search, X, Loader2 } from 'lucide-react';
+import { select } from 'd3-selection';
+import { zoom, zoomIdentity, D3ZoomEvent } from 'd3-zoom';
+import { getCountryCentroid } from '../utils/helpers';
+import { FeatureCollection } from 'geojson';
+import { Topology } from 'topojson-specification';
+import { gameData } from '../data/gameData';
+
+interface GameMapProps {
+  onCountryClick: (countryName: string, clickedCountryCentroid: [number, number] | null) => void;
+  revealedCountries: string[];
+  correctCountry: string;
+  justRevealedCountry: string | null;
+  gameScope: 'worldwide' | 'continent';
+  selectedContinent: string | null;
+}
+
+// --- We will always use the detailed 50m map now ---
+const MAP_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json';
+
+const countryToContinentMap = new Map<string, string>();
+gameData.forEach(item => {
+  countryToContinentMap.set(item.country, item.continent as string);
+});
+
+export const GameMap: React.FC<GameMapProps> = ({
+  onCountryClick,
+  revealedCountries,
+  justRevealedCountry,
+  gameScope,
+  selectedContinent,
+}) => {
+  const [mapFeatures, setMapFeatures] = useState<CountryFeature[] | null>(null);
+  const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
+
+  const svgRef = useRef<SVGSVGElement>(null);
+  const gRef = useRef<SVGGElement>(null);
+  const zoomBehaviorRef = useRef<ReturnType<typeof zoom<SVGSVGElement, unknown>> | null>(null);
+
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [searchedCountryFeature, setSearchedCountryFeature] = useState<CountryFeature | null>(null);
+  
+  useEffect(() => {
+    setMapFeatures(null);
+
+    fetch(MAP_URL)
+      .then(response => response.json())
+      .then((topology: Topology) => {
+        const geojsonData = feature(topology, topology.objects.countries) as FeatureCollection;
+        const features = geojsonData.features as CountryFeature[];
+
+        // Enrich the data with our continent info, but DO NOT filter the array.
+        // We want to draw all countries.
+        features.forEach(f => {
+          if (f.properties.name === 'United States') { f.properties.name = 'United States of America'; }
+          if (f.properties.name === 'Dem. Rep. Congo') { f.properties.name = 'Congo, DRC'; }
+          if (f.properties.name === 'Bosnia and Herz.') { f.properties.name = 'Bosnia and Herzegovina'; }
+          
+          const continent = countryToContinentMap.get(f.properties.name);
+          if (continent) {
+            f.properties.continent = continent;
+          }
+        });
+        
+        setMapFeatures(features);
+      })
+      .catch(error => {
+        console.error("Error loading map data:", error);
+        setMapFeatures([]);
+      });
+  }, []); // --- This useEffect now only runs once to load the map data ---
+
+  const width = 800;
+  const height = 400;
+
+  // --- The projection is now always a static world view ---
+  const projection = useMemo(() => {
+    return geoMercator().scale(140).translate([width / 2, height / 1.5]);
+  }, []);
+
+  const pathGenerator = geoPath().projection(projection);
+
+  useEffect(() => {
+    if (!svgRef.current || !gRef.current) return;
+    const svg = select(svgRef.current);
+    const g = select(gRef.current);
+
+    const zoomed = (event: D3ZoomEvent<SVGSVGElement, unknown>) => {
+      g.attr('transform', event.transform.toString());
+      g.selectAll<SVGPathElement, CountryFeature>('path')
+       .attr('stroke-width', (d) => {
+          // --- Give active countries a slightly thicker stroke ---
+          const isActive = gameScope === 'worldwide' || d.properties.continent === selectedContinent;
+          return isActive ? 0.8 / event.transform.k : 0.5 / event.transform.k;
+       });
+    };
+
+    const d3ZoomInstance = zoom<SVGSVGElement, unknown>().scaleExtent([1, 10]).on('zoom', zoomed);
+    svg.call(d3ZoomInstance);
+    zoomBehaviorRef.current = d3ZoomInstance;
+    
+    // Reset zoom when the continent changes, not the whole map
+    svg.call(d3ZoomInstance.transform, zoomIdentity);
+
+    return () => { svg.on('.zoom', null); };
+  }, [gameScope, selectedContinent]);
+
+  const handleZoomIn = () => zoomBehaviorRef.current && select(svgRef.current).transition().duration(250).call(zoomBehaviorRef.current.scaleBy, 1.3);
+  const handleZoomOut = () => zoomBehaviorRef.current && select(svgRef.current).transition().duration(250).call(zoomBehaviorRef.current.scaleBy, 1 / 1.3);
+  const handleReset = () => {
+    setSearchTerm('');
+    setSearchedCountryFeature(null);
+    if (zoomBehaviorRef.current && svgRef.current) {
+        select(svgRef.current).transition().duration(750).call(zoomBehaviorRef.current.transform, zoomIdentity);
+    }
+  };
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const term = event.target.value;
+    setSearchTerm(term);
+    if (term.trim() === '' || !mapFeatures) {
+      setSearchedCountryFeature(null);
+      return;
+    }
+    const found = mapFeatures.find(c => c.properties.name.toLowerCase().includes(term.toLowerCase()));
+    setSearchedCountryFeature(found || null);
+  };
+
+  const clearSearch = () => {
+    setSearchTerm('');
+    setSearchedCountryFeature(null);
+  };
+  
+  if (!mapFeatures) return (
+    <div className="w-full h-full flex flex-col items-center justify-center bg-slate-700 text-slate-300">
+      <Loader2 size={32} className="animate-spin mb-4" />
+      Loading Map...
+    </div>
+  );
+  if (mapFeatures.length === 0) return <div className="w-full h-full flex items-center justify-center bg-slate-700 text-red-400">Error loading map data. Please try again.</div>;
+
+  const controlButtons = [
+      { handler: handleZoomIn, label: 'Zoom in', Icon: ZoomIn },
+      { handler: handleZoomOut, label: 'Zoom out', Icon: ZoomOut },
+      { handler: handleReset, label: 'Reset view', Icon: Maximize2 },
+  ];
+
+  return (
+    <div className="relative w-full h-full flex flex-col overflow-hidden bg-slate-700/50">
+      <div className="p-3 sm:p-4 z-10 shrink-0">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+            <h2 className="text-lg sm:text-xl font-semibold text-white drop-shadow-md text-center sm:text-left">
+                Click on the correct country
+            </h2>
+            <div className="relative w-full sm:w-auto sm:max-w-xs">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <Search size={18} className="text-slate-400" />
+              </div>
+              <input
+                type="text"
+                placeholder="Search for a country..."
+                value={searchTerm}
+                onChange={handleSearchChange}
+                className="w-full p-2 pl-10 pr-8 bg-slate-800/80 border border-slate-600 rounded-lg shadow-sm text-white focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition-shadow focus:outline-none"
+                aria-label="Search for a country"
+              />
+              {searchTerm && (
+                <button onClick={clearSearch} className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 rounded-full" aria-label="Clear search">
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+        </div>
+      </div>
+
+      <div className="relative flex-grow w-full h-full overflow-hidden">
+        <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} className="absolute top-0 left-0 w-full h-full cursor-grab active:cursor-grabbing">
+          <g ref={gRef}>
+            {mapFeatures.map((country) => {
+              const countryName = country.properties.name;
+
+              // --- This is the core logic change ---
+              // An "active" country is one that's part of the current challenge.
+              const isActive = gameScope === 'worldwide' || (country.properties.continent === selectedContinent);
+
+              const isRevealed = revealedCountries.includes(countryName);
+              const isJustRevealed = justRevealedCountry === countryName;
+              const isHovered = hoveredCountry === countryName;
+              const isSearched = searchedCountryFeature?.properties.name === countryName;
+
+              // --- [MODIFIED] Conditionally set styles based on whether the country is active ---
+              let fill;
+              let stroke;
+
+              if (isActive) {
+                // The primary change: The default fill for an active country is now much lighter,
+                // making the entire continent stand out.
+                fill = '#64748b'; // slate-500, a noticeable but neutral color for the active continent.
+                stroke = '#475569'; // slate-600, a less prominent border to keep focus on the fill.
+
+                // The following overrides remain in place for interactivity.
+                // The order is important: revealed > searched > hovered.
+                if (isRevealed) {
+                    fill = '#22c55e'; // green-500
+                } else if (isSearched) {
+                    fill = '#f59e0b'; // amber-500
+                } else if (isHovered) {
+                    fill = '#60a5fa'; // blue-400
+                }
+              } else {
+                // Inactive countries are muted. No change here.
+                fill = '#334155'; // slate-700
+                stroke = '#1e293b'; // slate-800
+              }
+
+              return (
+                <path
+                  key={country.properties.name}
+                  d={pathGenerator(country) || ''}
+                  fill={fill}
+                  stroke={stroke}
+                  // Make the country non-interactive if it's not part of the challenge
+                  style={{ pointerEvents: isActive ? 'auto' : 'none' }}
+                  className={isActive && isJustRevealed ? 'animate-pulse-green' : 'transition-colors duration-200'}
+                  onClick={isActive ? () => {
+                    const centroid = getCountryCentroid(country);
+                    onCountryClick(countryName, centroid);
+                    clearSearch();
+                  } : undefined}
+                  onMouseEnter={isActive ? () => setHoveredCountry(countryName) : undefined}
+                  onMouseLeave={isActive ? () => setHoveredCountry(null) : undefined}
+                  aria-label={countryName}
+                />
+              );
+            })}
+          </g>
+        </svg>
+      </div>
+      
+      <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-2">
+        {controlButtons.map(({ handler, label, Icon }) => (
+          <button 
+            key={label} 
+            onClick={handler} 
+            className="p-3 bg-slate-800/80 rounded-lg shadow-md hover:bg-slate-700 transition-colors text-white focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-yellow-400" 
+            title={label} 
+            aria-label={label}
+          >
+            <Icon size={20} />
+          </button>
+        ))}
+      </div>
+
+      {hoveredCountry && !searchedCountryFeature && (
+        <div className="absolute bottom-6 left-6 bg-black/75 text-white text-sm px-4 py-2 rounded-full shadow-lg backdrop-blur-sm z-20 pointer-events-none">
+          {hoveredCountry}
+        </div>
+      )}
+       {searchedCountryFeature && (
+         <div className="absolute bottom-6 left-6 sm:left-auto sm:right-24 bg-amber-500/90 text-white text-sm px-4 py-2 rounded-full shadow-lg z-20 pointer-events-none">
+           Found: {searchedCountryFeature.properties.name}
+         </div>
+       )}
+    </div>
+  );
+};
+</file>
+
+<file path="src/components/ScoreBoard.tsx">
+import React, { useState, useEffect } from 'react';
+import { Trophy } from 'lucide-react';
+
+interface ScoreBoardProps {
+  scores: { player1: number; player2: number };
+  totalQuestions: number;
+  currentQuestion: number;
+  level: number;
+  availableHints: number;
+  gameMode: 'singlePlayer' | 'twoPlayer';
+  currentPlayer?: 1 | 2;
+  gameScope?: 'worldwide' | 'continent';
+  selectedContinent?: string | null;
+}
+
+export const ScoreBoard: React.FC<ScoreBoardProps> = ({
+  scores,
+  totalQuestions,
+  currentQuestion,
+  level,
+  gameMode,
+  currentPlayer,
+  gameScope,
+  selectedContinent,
+}) => {
+  const [p1Animating, setP1Animating] = useState(false);
+  const [p2Animating, setP2Animating] = useState(false);
+
+  useEffect(() => {
+    if (scores.player1 > 0) {
+      setP1Animating(true);
+      const timer = setTimeout(() => setP1Animating(false), 400);
+      return () => clearTimeout(timer);
+    }
+  }, [scores.player1]);
+  
+  useEffect(() => {
+    if (scores.player2 > 0) {
+      setP2Animating(true);
+      const timer = setTimeout(() => setP2Animating(false), 400);
+      return () => clearTimeout(timer);
+    }
+  }, [scores.player2]);
+
+  const progressPercentage = totalQuestions > 0 ? ((currentQuestion) / totalQuestions) * 100 : 0;
+
+  return (
+    <div className="bg-slate-800/20 text-white rounded-xl shadow-lg p-4 backdrop-blur-sm border border-slate-700/50 w-full space-y-4">
+      {/* Top Section: Score Display */}
+      <div className="flex justify-between items-center">
+        {gameMode === 'singlePlayer' ? (
+          <>
+            <div>
+              <h1 className="text-lg sm:text-xl font-bold text-yellow-400">
+                {gameScope === 'continent' ? `${selectedContinent} Challenge` : 'Landmark Challenge'}
+              </h1>
+              {gameScope === 'worldwide' && (
+                <p className="text-sm font-medium text-slate-300">Level {level}</p>
+              )}
+            </div>
+            <div className="text-right">
+              <p className="text-xs uppercase font-semibold text-slate-400">Score</p>
+              <p className={`text-2xl sm:text-3xl font-bold flex items-center justify-end gap-2 ${p1Animating ? 'animate-pop' : ''}`}>
+                <Trophy size={20} className="text-yellow-400" />
+                <span>{scores.player1}</span>
+              </p>
+            </div>
+          </>
+        ) : (
+          <div className="w-full flex justify-around items-center">
+            <div className={`p-2 rounded-lg transition-all ${currentPlayer === 1 ? 'bg-blue-500/30' : ''}`}>
+              <p className="text-sm font-bold text-blue-300 text-center">Player 1</p>
+              <p className={`text-2xl sm:text-3xl font-bold flex items-center justify-center gap-2 ${p1Animating ? 'animate-pop' : ''}`}>
+                <Trophy size={20} className="text-yellow-400" />
+                <span>{scores.player1}</span>
+              </p>
+            </div>
+            <div className={`p-2 rounded-lg transition-all ${currentPlayer === 2 ? 'bg-green-500/30' : ''}`}>
+              <p className="text-sm font-bold text-green-300 text-center">Player 2</p>
+              <p className={`text-2xl sm:text-3xl font-bold flex items-center justify-center gap-2 ${p2Animating ? 'animate-pop' : ''}`}>
+                <Trophy size={20} className="text-yellow-400" />
+                <span>{scores.player2}</span>
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Middle Section: Progress Bar */}
+      <div>
+        <div className="flex justify-between items-center mb-1 text-xs sm:text-sm">
+          <span className="font-semibold text-slate-300">Question Progress</span>
+          <span className="font-bold">{currentQuestion} / {totalQuestions}</span>
+        </div>
+        <div className="w-full bg-slate-600 rounded-full h-2.5">
+          <div className="bg-green-500 h-2.5 rounded-full transition-all duration-500 ease-out" style={{ width: `${progressPercentage}%` }}></div>
+        </div>
+      </div>
+
+      {/* Bottom Section: Turn Indicator and Hints */}
+      <div className="flex justify-between items-center text-center pt-2">
+         {gameMode === 'twoPlayer' && (
+           <p className={`font-bold text-base sm:text-lg ${currentPlayer === 1 ? 'text-blue-300' : 'text-green-300'}`}>
+             Player {currentPlayer}'s Turn
+           </p>
+         )}
+         <div className={`flex items-center gap-2 ${gameMode === 'twoPlayer' ? '' : 'mx-auto'}`}>
+         </div>
+      </div>
+    </div>
+  );
+};
+</file>
+
+<file path="src/components/StartScreen.tsx">
+import React, { useState } from 'react';
+import { User, Users, HelpCircle, X, MapPin, MousePointerClick, Trophy, Globe, Compass, ArrowLeft } from 'lucide-react';
+import { availableContinents, continentQuestionCounts } from '../data/gameData';
+
+interface StartScreenProps {
+  onStartGame: (options: { mode: 'singlePlayer' | 'twoPlayer'; scope: 'worldwide' | 'continent'; continent?: string }) => void;
+}
+
+const HowToPlayModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in">
+      <div className="bg-slate-800 text-white p-6 md:p-8 rounded-2xl shadow-xl border border-slate-700 max-w-lg w-full m-4">
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-2xl md:text-3xl font-bold text-yellow-400 flex items-center gap-3">
+            <HelpCircle size={28} />
+            How to Play
+          </h2>
+          <button 
+            onClick={onClose} 
+            className="p-2 rounded-full hover:bg-slate-700 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400" 
+            aria-label="Close how to play modal"
+          >
+            <X size={24} />
+          </button>
+        </div>
+        <div className="space-y-4 text-slate-300 text-base md:text-lg">
+          <div className="flex items-start gap-4">
+            <MapPin size={24} className="text-blue-400 mt-1 shrink-0" />
+            <p><span className="font-bold text-white">Identify the Landmark:</span> Look at the image of the famous landmark.</p>
+          </div>
+          <div className="flex items-start gap-4">
+            <MousePointerClick size={24} className="text-blue-400 mt-1 shrink-0" />
+            <p><span className="font-bold text-white">Click on the Map:</span> Find and click on the country where you think the landmark is located.</p>
+          </div>
+          <div className="flex items-start gap-4">
+            <Trophy size={24} className="text-blue-400 mt-1 shrink-0" />
+            <p><span className="font-bold text-white">Score Points:</span> Answer correctly to score points. In two-player mode, take turns to see who wins!</p>
+          </div>
+        </div>
+        <button 
+          onClick={onClose} 
+          className="w-full mt-8 bg-green-600 text-white font-bold py-3 rounded-lg text-lg md:text-xl hover:bg-green-700 transition-all duration-300 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400"
+        >
+          Got It!
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const StartScreen: React.FC<StartScreenProps> = ({ onStartGame }) => {
+  const [showHowToPlay, setShowHowToPlay] = useState(false);
+  const [view, setView] = useState<'main' | 'continentSelect'>('main');
+  const [selectedContinent, setSelectedContinent] = useState<string | null>(null);
+
+  const handleContinentSelect = (continent: string) => {
+    setSelectedContinent(continent);
+    setView('continentSelect');
+  };
+
+  const resetToMain = () => {
+    setView('main');
+    setSelectedContinent(null);
+  };
+
+  if (view === 'continentSelect' && selectedContinent) {
+    return (
+      <div className="w-full max-w-4xl bg-slate-800/80 rounded-2xl shadow-xl p-6 md:p-8 text-center text-white animate-fade-in backdrop-blur-sm border border-slate-700/50">
+        <button onClick={resetToMain} className="absolute top-4 left-4 text-slate-300 hover:text-white transition-colors flex items-center gap-2 p-2 rounded-md focus:outline-none focus:ring-2 focus:ring-yellow-400">
+            <ArrowLeft size={20} /> Back
+        </button>
+        <h2 className="text-3xl md:text-5xl font-bold text-yellow-400 mb-4">
+          {selectedContinent} Challenge
+        </h2>
+        <p className="text-lg md:text-xl text-slate-300 mb-10">Select your game mode.</p>
+        <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <button
+                onClick={() => onStartGame({ mode: 'singlePlayer', scope: 'continent', continent: selectedContinent })}
+                className="px-8 py-4 bg-green-600 text-white text-xl md:text-2xl font-bold rounded-xl shadow-lg hover:bg-green-700 transition-all duration-300 hover:scale-105 flex items-center justify-center gap-3 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400"
+            >
+                <User size={28} /> Single Player
+            </button>
+            <button
+                onClick={() => onStartGame({ mode: 'twoPlayer', scope: 'continent', continent: selectedContinent })}
+                className="px-8 py-4 bg-blue-600 text-white text-xl md:text-2xl font-bold rounded-xl shadow-lg hover:bg-blue-700 transition-all duration-300 hover:scale-105 flex items-center justify-center gap-3 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400"
+            >
+                <Users size={28} /> Two Player
+            </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="w-full max-w-4xl bg-slate-800/80 rounded-2xl shadow-xl p-6 md:p-8 text-center text-white animate-fade-in backdrop-blur-sm border border-slate-700/50">
+        <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold text-yellow-400 mb-4" style={{ fontFamily: "'Poppins', sans-serif" }}>
+          Landmark Challenge
+        </h1>
+        <p className="text-lg md:text-xl text-slate-300 mb-10 md:mb-12">
+          Select your challenge to begin the adventure!
+        </p>
+        
+        {/* Worldwide Challenge */}
+        <div className="p-4 border border-slate-600 rounded-lg mb-6">
+          <h3 className="text-2xl font-bold text-slate-100 flex items-center justify-center gap-2 mb-4"><Globe size={24} /> Worldwide Challenge</h3>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <button
+              onClick={() => onStartGame({ mode: 'singlePlayer', scope: 'worldwide' })}
+              className="px-8 py-3 bg-green-600/80 text-white text-xl font-bold rounded-xl shadow-lg hover:bg-green-700 transition-all duration-300 hover:scale-105 flex items-center justify-center gap-3 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400"
+            >
+              <User size={24} /> Single Player
+            </button>
+            <button
+              onClick={() => onStartGame({ mode: 'twoPlayer', scope: 'worldwide' })}
+              className="px-8 py-3 bg-blue-600/80 text-white text-xl font-bold rounded-xl shadow-lg hover:bg-blue-700 transition-all duration-300 hover:scale-105 flex items-center justify-center gap-3 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400"
+            >
+              <Users size={24} /> Two Player
+            </button>
+          </div>
+        </div>
+
+        {/* Continent Challenge */}
+        <div className="p-4 border border-slate-600 rounded-lg">
+           <h3 className="text-2xl font-bold text-slate-100 flex items-center justify-center gap-2 mb-4"><Compass size={24} /> Continent Challenge</h3>
+           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+             {availableContinents.map(continent => (
+               <button 
+                 key={continent} 
+                 onClick={() => handleContinentSelect(continent)} 
+                 className="p-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition-all duration-300 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400"
+               >
+                 {continent} ({continentQuestionCounts[continent] || 0})
+               </button>
+             ))}
+           </div>
+        </div>
+        
+        <button onClick={() => setShowHowToPlay(true)} className="mt-8 text-slate-300 hover:text-white transition-colors flex items-center justify-center gap-2 mx-auto focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-yellow-400 rounded-md p-1">
+          <HelpCircle size={20} /> How to Play
+        </button>
+      </div>
+
+      {showHowToPlay && <HowToPlayModal onClose={() => setShowHowToPlay(false)} />}
+    </>
+  );
+};
+</file>
+
+<file path="src/data/gameData.ts">
+// src/data/gameData.ts
+import { LandmarkData } from '../types';
+
+// NOTE: This data has been curated to ensure only ONE landmark per country for better game diversity.
+export const gameData: LandmarkData[] = [
+  {
+    id: 1,
+    landmark: 'Eiffel Tower',
+    country: 'France',
+    countryCode: 'FR',
+    imageUrl: 'https://images.pexels.com/photos/460740/pexels-photo-460740.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2',
+    continent: 'Europe',
+    neighbors: ['Germany', 'Spain', 'Italy', 'Switzerland', 'Belgium', 'Luxembourg'],
+    languages: ['French'],
+    latitude: 48.8584,
+    longitude: 2.2945,
+  },
+  {
+    id: 2,
+    landmark: 'Statue of Liberty',
+    country: 'United States of America',
+    countryCode: 'US',
+    imageUrl: 'https://images.pexels.com/photos/356844/pexels-photo-356844.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'North America',
+    neighbors: ['Canada', 'Mexico'],
+    languages: ['English'],
+    latitude: 40.6892,
+    longitude: -74.0445,
+  },
+  {
+    id: 3,
+    landmark: 'Taj Mahal',
+    country: 'India',
+    countryCode: 'IN',
+    imageUrl: 'https://images.pexels.com/photos/1603650/pexels-photo-1603650.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Pakistan', 'China', 'Nepal', 'Bhutan', 'Bangladesh', 'Myanmar'],
+    languages: ['Hindi', 'English'],
+    latitude: 27.1751,
+    longitude: 78.0421,
+  },
+  {
+    id: 4,
+    landmark: 'Great Wall',
+    country: 'China',
+    countryCode: 'CN',
+    imageUrl: 'https://images.pexels.com/photos/2412603/pexels-photo-2412603.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2',
+    continent: 'Asia',
+    neighbors: ['Russia', 'Mongolia', 'North Korea', 'Vietnam', 'India'],
+    languages: ['Mandarin Chinese'],
+    latitude: 40.4319,
+    longitude: 116.5704,
+  },
+  {
+    id: 5,
+    landmark: 'Colosseum',
+    country: 'Italy',
+    countryCode: 'IT',
+    imageUrl: 'https://images.pexels.com/photos/532263/pexels-photo-532263.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['France', 'Switzerland', 'Austria', 'Slovenia'],
+    languages: ['Italian'],
+    latitude: 41.8902,
+    longitude: 12.4922,
+  },
+  {
+    id: 6,
+    landmark: 'Christ the Redeemer',
+    country: 'Brazil',
+    countryCode: 'BR',
+    imageUrl: 'https://images.pexels.com/photos/2818895/pexels-photo-2818895.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2',
+    continent: 'South America',
+    neighbors: ['Argentina', 'Bolivia', 'Colombia', 'Paraguay', 'Peru', 'Uruguay', 'Venezuela'],
+    languages: ['Portuguese'],
+    latitude: -22.9519,
+    longitude: -43.2105,
+  },
+  {
+    id: 7,
+    landmark: 'Machu Picchu',
+    country: 'Peru',
+    countryCode: 'PE',
+    imageUrl: 'https://images.pexels.com/photos/2929906/pexels-photo-2929906.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2',
+    continent: 'South America',
+    neighbors: ['Ecuador', 'Colombia', 'Brazil', 'Bolivia', 'Chile'],
+    languages: ['Spanish', 'Quechua'],
+    latitude: -13.1631,
+    longitude: -72.5450,
+  },
+  {
+    id: 8,
+    landmark: 'Pyramids of Giza',
+    country: 'Egypt',
+    countryCode: 'EG',
+    imageUrl: 'https://images.pexels.com/photos/7566890/pexels-photo-7566890.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2',
+    continent: 'Africa',
+    neighbors: ['Libya', 'Sudan', 'Israel'],
+    languages: ['Arabic'],
+    latitude: 29.9792,
+    longitude: 31.1342,
+  },
+  {
+    id: 9,
+    landmark: 'Sydney Opera House',
+    country: 'Australia',
+    countryCode: 'AU',
+    imageUrl: 'https://images.pexels.com/photos/1878293/pexels-photo-1878293.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Oceania',
+    neighbors: [],
+    languages: ['English'],
+    latitude: -33.8568,
+    longitude: 151.2153,
+  },
+  {
+    id: 10,
+    landmark: 'Big Ben',
+    country: 'United Kingdom',
+    countryCode: 'GB',
+    imageUrl: 'https://images.pexels.com/photos/77171/pexels-photo-77171.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Ireland'],
+    languages: ['English'],
+    latitude: 51.5007,
+    longitude: -0.1246,
+  },
+  {
+    id: 11,
+    landmark: 'Brandenburg Gate',
+    country: 'Germany',
+    countryCode: 'DE',
+    imageUrl: 'https://images.pexels.com/photos/2570063/pexels-photo-2570063.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2',
+    continent: 'Europe',
+    neighbors: ['Poland', 'Czech Republic', 'Austria', 'Switzerland', 'France', 'Netherlands', 'Denmark'],
+    languages: ['German'],
+    latitude: 52.5163,
+    longitude: 13.3777,
+  },
+  {
+    id: 12,
+    landmark: 'Sagrada Familia',
+    country: 'Spain',
+    countryCode: 'ES',
+    imageUrl: 'https://images.pexels.com/photos/819764/pexels-photo-819764.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2',
+    continent: 'Europe',
+    neighbors: ['France', 'Portugal', 'Andorra'],
+    languages: ['Spanish', 'Catalan'],
+    latitude: 41.4036,
+    longitude: 2.1744,
+  },
+  {
+    id: 13,
+    landmark: 'CN Tower',
+    country: 'Canada',
+    countryCode: 'CA',
+    imageUrl: 'https://images.pexels.com/photos/21389/pexels-photo.jpg?auto=compress&cs=tinysrgb&w=600',
+    continent: 'North America',
+    neighbors: ['United States of America'],
+    languages: ['English', 'French'],
+    latitude: 43.6426,
+    longitude: -79.3871,
+  },
+  {
+    id: 14,
+    landmark: 'Chichen Itza',
+    country: 'Mexico',
+    countryCode: 'MX',
+    imageUrl: 'https://images.pexels.com/photos/3591074/pexels-photo-3591074.jpeg?auto=compress&cs=tinysrgb&w=600',
+    continent: 'North America',
+    neighbors: ['United States of America', 'Guatemala', 'Belize'],
+    languages: ['Spanish'],
+    latitude: 20.6843,
+    longitude: -88.5678,
+  },
+  {
+    id: 15,
+    landmark: 'Mount Fuji',
+    country: 'Japan',
+    countryCode: 'JP',
+    imageUrl: 'https://images.pexels.com/photos/1525041/pexels-photo-1525041.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: [],
+    languages: ['Japanese'],
+    latitude: 35.3606,
+    longitude: 138.7274,
+  },
+  {
+    id: 16,
+    landmark: 'Gyeongbokgung Palace',
+    country: 'South Korea',
+    countryCode: 'KR',
+    imageUrl: 'https://images.pexels.com/photos/2081345/pexels-photo-2081345.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['North Korea'],
+    languages: ['Korean'],
+    latitude: 37.5796,
+    longitude: 126.9770,
+  },
+  {
+    id: 17,
+    landmark: 'Wat Arun',
+    country: 'Thailand',
+    countryCode: 'TH',
+    imageUrl: 'https://images.pexels.com/photos/11104877/pexels-photo-11104877.jpeg?auto=compress&cs=tinysrgb&w=600',
+    continent: 'Asia',
+    neighbors: ['Myanmar', 'Laos', 'Cambodia', 'Malaysia'],
+    languages: ['Thai'],
+    latitude: 13.7438,
+    longitude: 100.4887,
+  },
+  {
+    id: 18,
+    landmark: 'Hagia Sophia',
+    country: 'Turkey',
+    countryCode: 'TR',
+    imageUrl: 'https://images.pexels.com/photos/1457850/pexels-photo-1457850.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Greece', 'Bulgaria', 'Georgia', 'Armenia', 'Iran', 'Iraq', 'Syria'],
+    languages: ['Turkish'],
+    latitude: 41.0086,
+    longitude: 28.9800,
+  },
+  {
+    id: 19,
+    landmark: 'Acropolis of Athens',
+    country: 'Greece',
+    countryCode: 'GR',
+    imageUrl: 'https://images.pexels.com/photos/14557270/pexels-photo-14557270.jpeg?auto=compress&cs=tinysrgb&w=600',
+    continent: 'Europe',
+    neighbors: ['Albania', 'North Macedonia', 'Bulgaria', 'Turkey'],
+    languages: ['Greek'],
+    latitude: 37.9715,
+    longitude: 23.7257,
+  },
+  {
+    id: 20,
+    landmark: 'Kinderdijk Windmills',
+    country: 'Netherlands',
+    countryCode: 'NL',
+    imageUrl: 'https://images.pexels.com/photos/313746/pexels-photo-313746.jpeg?auto=compress&cs=tinysrgb&w=600',
+    continent: 'Europe',
+    neighbors: ['Germany', 'Belgium'],
+    languages: ['Dutch'],
+    latitude: 51.8825,
+    longitude: 4.6333,
+  },
+  {
+    id: 21,
+    landmark: 'Matterhorn',
+    country: 'Switzerland',
+    countryCode: 'CH',
+    imageUrl: 'https://images.pexels.com/photos/267104/pexels-photo-267104.jpeg?auto=compress&cs=tinysrgb&w=600',
+    continent: 'Europe',
+    neighbors: ['France', 'Germany', 'Italy', 'Austria', 'Liechtenstein'],
+    languages: ['German', 'French', 'Italian', 'Romansh'],
+    latitude: 45.9766,
+    longitude: 7.6585,
+  },
+  {
+    id: 22,
+    landmark: 'Milford Sound',
+    country: 'New Zealand',
+    countryCode: 'NZ',
+    imageUrl: 'https://images.pexels.com/photos/4444290/pexels-photo-4444290.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Oceania',
+    neighbors: [],
+    languages: ['English', 'Māori'],
+    latitude: -44.6718,
+    longitude: 167.9259,
+  },
+  {
+    id: 23,
+    landmark: 'Table Mountain',
+    country: 'South Africa',
+    countryCode: 'ZA',
+    imageUrl: 'https://images.pexels.com/photos/259447/pexels-photo-259447.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Namibia', 'Botswana', 'Zimbabwe', 'Mozambique', 'Eswatini', 'Lesotho'],
+    languages: ['Afrikaans', 'English', 'Zulu', 'Xhosa'],
+    latitude: -33.9625,
+    longitude: 18.4097,
+  },
+  {
+    id: 24,
+    landmark: 'Maasai Mara',
+    country: 'Kenya',
+    countryCode: 'KE',
+    imageUrl: 'https://images.pexels.com/photos/12334810/pexels-photo-12334810.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Tanzania', 'Uganda', 'South Sudan', 'Ethiopia', 'Somalia'],
+    languages: ['Swahili', 'English'],
+    latitude: -1.4950,
+    longitude: 35.0000,
+  },
+  {
+    id: 25,
+    landmark: 'Perito Moreno Glacier',
+    country: 'Argentina',
+    countryCode: 'AR',
+    imageUrl: 'https://images.pexels.com/photos/4346849/pexels-photo-4346849.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'South America',
+    neighbors: ['Bolivia', 'Brazil', 'Chile', 'Paraguay', 'Uruguay'],
+    languages: ['Spanish'],
+    latitude: -50.4761,
+    longitude: -73.0517,
+  },
+  {
+    id: 26,
+    landmark: 'Moai (Easter Island)',
+    country: 'Chile',
+    countryCode: 'CL',
+    imageUrl: 'https://images.pexels.com/photos/14596489/pexels-photo-14596489.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'South America',
+    neighbors: ['Argentina', 'Bolivia', 'Peru'],
+    languages: ['Spanish'],
+    latitude: -27.1258,
+    longitude: -109.2769,
+  },
+  {
+    id: 27,
+    landmark: 'St. Basil\'s Cathedral',
+    country: 'Russia',
+    countryCode: 'RU',
+    imageUrl: 'https://images.pexels.com/photos/8285167/pexels-photo-8285167.jpeg?auto=compress&cs=tinysrgb&w=300',
+    continent: 'Europe',
+    neighbors: ['Norway', 'Finland', 'Estonia', 'Latvia', 'Lithuania', 'Poland', 'Belarus', 'Ukraine', 'Georgia', 'Azerbaijan', 'Kazakhstan', 'China', 'Mongolia', 'North Korea'],
+    languages: ['Russian'],
+    latitude: 55.7525,
+    longitude: 37.6231,
+  },
+  {
+    id: 28,
+    landmark: 'Geirangerfjord',
+    country: 'Norway',
+    countryCode: 'NO',
+    imageUrl: 'https://images.pexels.com/photos/6272372/pexels-photo-6272372.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Sweden', 'Finland', 'Russia'],
+    languages: ['Norwegian'],
+    latitude: 62.1015,
+    longitude: 7.2046,
+  },
+  {
+    id: 29,
+    landmark: 'Blue Lagoon',
+    country: 'Iceland',
+    countryCode: 'IS',
+    imageUrl: 'https://images.pexels.com/photos/2253821/pexels-photo-2253821.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: [],
+    languages: ['Icelandic'],
+    latitude: 63.8804,
+    longitude: -22.4496,
+  },
+  {
+    id: 30,
+    landmark: 'Cliffs of Moher',
+    country: 'Ireland',
+    countryCode: 'IE',
+    imageUrl: 'https://images.pexels.com/photos/2382681/pexels-photo-2382681.jpeg?auto=compress&cs=tinysrgb&w=300',
+    continent: 'Europe',
+    neighbors: ['United Kingdom (Northern Ireland)'],
+    languages: ['Irish', 'English'],
+    latitude: 52.9719,
+    longitude: -9.4265,
+  },
+  {
+    id: 31,
+    landmark: 'Belém Tower',
+    country: 'Portugal',
+    countryCode: 'PT',
+    imageUrl: 'https://images.pexels.com/photos/461936/pexels-photo-461936.jpeg?auto=compress&cs=tinysrgb&w=300',
+    continent: 'Europe',
+    neighbors: ['Spain'],
+    languages: ['Portuguese'],
+    latitude: 38.6916,
+    longitude: -9.2160,
+  },
+  {
+    id: 32,
+    landmark: 'Wawel Castle',
+    country: 'Poland',
+    countryCode: 'PL',
+    imageUrl: 'https://images.pexels.com/photos/1359306/pexels-photo-1359306.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Germany', 'Czech Republic', 'Slovakia', 'Ukraine', 'Belarus', 'Lithuania', 'Russia (Kaliningrad)'],
+    languages: ['Polish'],
+    latitude: 50.0542,
+    longitude: 19.9356,
+  },
+  {
+    id: 33,
+    landmark: 'Vasa Museum',
+    country: 'Sweden',
+    countryCode: 'SE',
+    imageUrl: 'https://images.pexels.com/photos/1684151/pexels-photo-1684151.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Norway', 'Finland'],
+    languages: ['Swedish'],
+    latitude: 59.3280,
+    longitude: 18.0917,
+  },
+  {
+    id: 34,
+    landmark: 'Schönbrunn Palace',
+    country: 'Austria',
+    countryCode: 'AT',
+    imageUrl: 'https://images.pexels.com/photos/389865/pexels-photo-389865.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Germany', 'Czech Republic', 'Slovakia', 'Hungary', 'Slovenia', 'Italy', 'Switzerland', 'Liechtenstein'],
+    languages: ['German'],
+    latitude: 48.1849,
+    longitude: 16.3118,
+  },
+  {
+    id: 35,
+    landmark: 'Borobudur Temple',
+    country: 'Indonesia',
+    countryCode: 'ID',
+    imageUrl: 'https://images.pexels.com/photos/8775531/pexels-photo-8775531.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Malaysia (on Borneo)', 'Papua New Guinea', 'Timor-Leste'],
+    languages: ['Indonesian'],
+    latitude: -7.6079,
+    longitude: 110.2038,
+  },
+  {
+    id: 36,
+    landmark: 'Victoria Falls',
+    country: 'Zambia',
+    countryCode: 'ZM',
+    imageUrl: 'https://images.pexels.com/photos/1004126/pexels-photo-1004126.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Angola', 'Botswana', 'Congo, DRC', 'Malawi', 'Mozambique', 'Namibia', 'Tanzania', 'Zimbabwe'],
+    languages: ['English'],
+    latitude: -17.9244,
+    longitude: 25.8572,
+  },
+  {
+    id: 37,
+    landmark: 'Mount Kilimanjaro',
+    country: 'Tanzania',
+    countryCode: 'TZ',
+    imageUrl: 'https://images.pexels.com/photos/1367060/pexels-photo-1367060.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Kenya', 'Uganda', 'Rwanda', 'Burundi', 'Congo, DRC', 'Zambia', 'Malawi', 'Mozambique'],
+    languages: ['Swahili', 'English'],
+    latitude: -3.0674,
+    longitude: 37.3556,
+  },
+  {
+    id: 38,
+    landmark: 'Ait Benhaddou',
+    country: 'Morocco',
+    countryCode: 'MA',
+    imageUrl: 'https://images.pexels.com/photos/3579181/pexels-photo-3579181.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Algeria', 'Western Sahara'],
+    languages: ['Arabic', 'Berber'],
+    latitude: 31.0472,
+    longitude: -7.1311,
+  },
+  {
+    id: 40,
+    landmark: 'Angel Falls',
+    country: 'Venezuela',
+    countryCode: 'VE',
+    imageUrl: 'https://images.pexels.com/photos/14845163/pexels-photo-14845163.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'South America',
+    neighbors: ['Brazil', 'Colombia', 'Guyana'],
+    languages: ['Spanish'],
+    latitude: 5.9688,
+    longitude: -62.5358,
+  },
+  {
+    id: 42,
+    landmark: 'Angkor Wat',
+    country: 'Cambodia',
+    countryCode: 'KH',
+    imageUrl: 'https://images.pexels.com/photos/4179490/pexels-photo-4179490.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Thailand', 'Laos', 'Vietnam'],
+    languages: ['Khmer'],
+    latitude: 13.4125,
+    longitude: 103.8667,
+  },
+  {
+    id: 43,
+    landmark: 'Petronas Towers',
+    country: 'Malaysia',
+    countryCode: 'MY',
+    imageUrl: 'https://images.pexels.com/photos/236069/pexels-photo-236069.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Thailand', 'Indonesia', 'Brunei'],
+    languages: ['Malay'],
+    latitude: 3.1578,
+    longitude: 101.7119,
+  },
+  {
+    id: 44,
+    landmark: 'Ha Long Bay',
+    country: 'Vietnam',
+    countryCode: 'VN',
+    imageUrl: 'https://images.pexels.com/photos/3321422/pexels-photo-3321422.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['China', 'Laos', 'Cambodia'],
+    languages: ['Vietnamese'],
+    latitude: 20.9102,
+    longitude: 107.1839,
+  },
+  {
+    id: 47,
+    landmark: 'Sossusvlei Dunes',
+    country: 'Namibia',
+    countryCode: 'NA',
+    imageUrl: 'https://images.pexels.com/photos/1483053/pexels-photo-1483053.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Angola', 'Zambia', 'Botswana', 'South Africa'],
+    languages: ['English'],
+    latitude: -24.7396,
+    longitude: 15.2924,
+  },
+  {
+    id: 48,
+    landmark: 'Panama Canal',
+    country: 'Panama',
+    countryCode: 'PA',
+    imageUrl: 'https://images.pexels.com/photos/6112797/pexels-photo-6112797.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'North America',
+    neighbors: ['Costa Rica', 'Colombia'],
+    languages: ['Spanish'],
+    latitude: 8.9958,
+    longitude: -79.5925,
+  },
+  {
+    id: 49,
+    landmark: 'Galapagos Islands',
+    country: 'Ecuador',
+    countryCode: 'EC',
+    imageUrl: 'https://images.pexels.com/photos/207999/pexels-photo-207999.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'South America',
+    neighbors: ['Colombia', 'Peru'],
+    languages: ['Spanish'],
+    latitude: -0.9538,
+    longitude: -90.9656,
+  },
+  {
+    id: 50,
+    landmark: 'Charles Bridge',
+    country: 'Czech Republic',
+    countryCode: 'CZ',
+    imageUrl: 'https://images.pexels.com/photos/356566/pexels-photo-356566.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Germany', 'Poland', 'Slovakia', 'Austria'],
+    languages: ['Czech'],
+    latitude: 50.0865,
+    longitude: 14.4113,
+  },
+  {
+    id: 51,
+    landmark: 'Petra',
+    country: 'Jordan',
+    countryCode: 'JO',
+    imageUrl: 'https://images.pexels.com/photos/159213/khasane-al-firaun-jordan-petra-temple-159213.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Saudi Arabia', 'Iraq', 'Syria', 'Israel'],
+    languages: ['Arabic'],
+    latitude: 30.3285,
+    longitude: 35.4444,
+  },
+  {
+    id: 52,
+    landmark: 'Burj Khalifa',
+    country: 'United Arab Emirates',
+    countryCode: 'AE',
+    imageUrl: 'https://images.pexels.com/photos/2044434/pexels-photo-2044434.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Oman', 'Saudi Arabia'],
+    languages: ['Arabic'],
+    latitude: 25.1972,
+    longitude: 55.2744,
+  },
+  {
+    id: 60,
+    landmark: 'St. Peter\'s Basilica',
+    country: 'Vatican City',
+    countryCode: 'VA',
+    imageUrl: 'https://images.pexels.com/photos/326709/pexels-photo-326709.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Italy'],
+    languages: ['Italian', 'Latin'],
+    latitude: 41.9022,
+    longitude: 12.4539,
+  },
+  {
+    id: 62,
+    landmark: 'Salar de Uyuni',
+    country: 'Bolivia',
+    countryCode: 'BO',
+    imageUrl: 'https://images.pexels.com/photos/2444983/pexels-photo-2444983.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'South America',
+    neighbors: ['Argentina', 'Brazil', 'Chile', 'Paraguay', 'Peru'],
+    languages: ['Spanish'],
+    latitude: -20.2227,
+    longitude: -67.4554,
+  },
+  {
+    id: 63,
+    landmark: 'Avenue of the Baobabs',
+    country: 'Madagascar',
+    countryCode: 'MG',
+    imageUrl: 'https://images.pexels.com/photos/56004/pexels-photo-56004.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: [],
+    languages: ['Malagasy', 'French'],
+    latitude: -20.2508,
+    longitude: 44.4184,
+  },
+  {
+    id: 65,
+    landmark: 'Marina Bay Sands',
+    country: 'Singapore',
+    countryCode: 'SG',
+    imageUrl: 'https://images.pexels.com/photos/373965/pexels-photo-373965.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Malaysia'],
+    languages: ['English', 'Malay', 'Mandarin Chinese', 'Tamil'],
+    latitude: 1.2834,
+    longitude: 103.8600,
+  },
+  {
+    id: 66,
+    landmark: 'Dubrovnik Old Town',
+    country: 'Croatia',
+    countryCode: 'HR',
+    imageUrl: 'https://images.pexels.com/photos/2387793/pexels-photo-2387793.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Bosnia and Herzegovina', 'Hungary', 'Montenegro', 'Serbia', 'Slovenia'],
+    languages: ['Croatian'],
+    latitude: 42.6403,
+    longitude: 18.1082,
+  },
+  {
+    id: 70,
+    landmark: 'Bora Bora',
+    country: 'French Polynesia',
+    countryCode: 'PF',
+    imageUrl: 'https://images.pexels.com/photos/1029045/pexels-photo-1029045.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Oceania',
+    neighbors: [],
+    languages: ['French', 'Tahitian'],
+    latitude: -16.5004,
+    longitude: -151.7415,
+  },
+  {
+    id: 71,
+    landmark: 'Mount Everest',
+    country: 'Nepal',
+    countryCode: 'NP',
+    imageUrl: 'https://images.pexels.com/photos/2085831/pexels-photo-2085831.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['China', 'India'],
+    languages: ['Nepali'],
+    latitude: 27.9881,
+    longitude: 86.9250,
+  },
+  {
+    id: 73,
+    landmark: 'Tikal',
+    country: 'Guatemala',
+    countryCode: 'GT',
+    imageUrl: 'https://images.pexels.com/photos/3639498/pexels-photo-3639498.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'North America',
+    neighbors: ['Mexico', 'Belize', 'Honduras', 'El Salvador'],
+    languages: ['Spanish'],
+    latitude: 17.2220,
+    longitude: -89.6238,
+  },
+  {
+    id: 75,
+    landmark: 'Okavango Delta',
+    country: 'Botswana',
+    countryCode: 'BW',
+    imageUrl: 'https://images.pexels.com/photos/7041416/pexels-photo-7041416.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Namibia', 'South Africa', 'Zambia', 'Zimbabwe'],
+    languages: ['English', 'Tswana'],
+    latitude: -19.0833,
+    longitude: 22.8333,
+  },
+  {
+    id: 80,
+    landmark: 'The Western Wall',
+    country: 'Israel',
+    countryCode: 'IL',
+    imageUrl: 'https://images.pexels.com/photos/103566/pexels-photo-103566.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Jordan', 'Egypt', 'Syria', 'Lebanon'],
+    languages: ['Hebrew', 'Arabic'],
+    latitude: 31.7767,
+    longitude: 35.2345,
+  },
+  {
+    id: 85,
+    landmark: 'Virunga National Park',
+    country: 'Congo, DRC',
+    countryCode: 'CD',
+    imageUrl: 'https://images.pexels.com/photos/40156/pexels-photo-40156.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Angola', 'Burundi', 'Central African Republic', 'Rwanda', 'South Sudan', 'Tanzania', 'Uganda', 'Zambia'],
+    languages: ['French'],
+    latitude: -0.1500,
+    longitude: 29.5000,
+  },
+  {
+    id: 86,
+    landmark: 'Fiji Islands',
+    country: 'Fiji',
+    countryCode: 'FJ',
+    imageUrl: 'https://images.pexels.com/photos/3601422/pexels-photo-3601422.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Oceania',
+    neighbors: [],
+    languages: ['English', 'Fijian', 'Hindi'],
+    latitude: -17.7134,
+    longitude: 178.0650,
+  },
+  {
+    id: 87,
+    landmark: 'Banaue Rice Terraces',
+    country: 'Philippines',
+    countryCode: 'PH',
+    imageUrl: 'https://images.pexels.com/photos/4059918/pexels-photo-4059918.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: [],
+    languages: ['Filipino', 'English'],
+    latitude: 16.9250,
+    longitude: 120.9583,
+  },
+  {
+    id: 88,
+    landmark: 'Atomium',
+    country: 'Belgium',
+    countryCode: 'BE',
+    imageUrl: 'https://images.pexels.com/photos/356064/pexels-photo-356064.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['France', 'Germany', 'Luxembourg', 'Netherlands'],
+    languages: ['Dutch', 'French', 'German'],
+    latitude: 50.8949,
+    longitude: 4.3415,
+  },
+  {
+    id: 89,
+    landmark: 'Havana',
+    country: 'Cuba',
+    countryCode: 'CU',
+    imageUrl: 'https://images.pexels.com/photos/1388069/pexels-photo-1388069.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'North America',
+    neighbors: [],
+    languages: ['Spanish'],
+    latitude: 23.1136,
+    longitude: -82.3666,
+  },
+  {
+    id: 90,
+    landmark: 'Cartagena Old Town',
+    country: 'Colombia',
+    countryCode: 'CO',
+    imageUrl: 'https://images.pexels.com/photos/3889854/pexels-photo-3889854.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'South America',
+    neighbors: ['Brazil', 'Ecuador', 'Panama', 'Peru', 'Venezuela'],
+    languages: ['Spanish'],
+    latitude: 10.4232,
+    longitude: -75.5486,
+  },
+  {
+    id: 91,
+    landmark: 'Lalibela Churches',
+    country: 'Ethiopia',
+    countryCode: 'ET',
+    imageUrl: 'https://images.pexels.com/photos/40909/ethiopia-lalibela-church-gyiorgis-40909.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Djibouti', 'Eritrea', 'Kenya', 'Somalia', 'South Sudan', 'Sudan'],
+    languages: ['Amharic'],
+    latitude: 12.0318,
+    longitude: 39.0423,
+  },
+  {
+    id: 100,
+    landmark: 'Bagan Temples',
+    country: 'Myanmar',
+    countryCode: 'MM',
+    imageUrl: 'https://images.pexels.com/photos/574282/pexels-photo-574282.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Bangladesh', 'China', 'India', 'Laos', 'Thailand'],
+    languages: ['Burmese'],
+    latitude: 21.1717,
+    longitude: 94.8584,
+  },
+  {
+    id: 101,
+    landmark: 'Lapland',
+    country: 'Finland',
+    countryCode: 'FI',
+    imageUrl: 'https://images.pexels.com/photos/1545417/pexels-photo-1545417.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Sweden', 'Norway', 'Russia'],
+    languages: ['Finnish', 'Swedish'],
+    latitude: 67.9234,
+    longitude: 26.8893,
+  },
+  {
+    id: 102,
+    landmark: 'Hungarian Parliament Building',
+    country: 'Hungary',
+    countryCode: 'HU',
+    imageUrl: 'https://images.pexels.com/photos/208821/pexels-photo-208821.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Austria', 'Croatia', 'Romania', 'Serbia', 'Slovakia', 'Slovenia', 'Ukraine'],
+    languages: ['Hungarian'],
+    latitude: 47.5071,
+    longitude: 19.0461,
+  },
+  {
+    id: 103,
+    landmark: 'Bran Castle (Dracula\'s Castle)',
+    country: 'Romania',
+    countryCode: 'RO',
+    imageUrl: 'https://images.pexels.com/photos/1359419/pexels-photo-1359419.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Bulgaria', 'Hungary', 'Moldova', 'Serbia', 'Ukraine'],
+    languages: ['Romanian'],
+    latitude: 45.5149,
+    longitude: 25.3672,
+  },
+  {
+    id: 104,
+    landmark: 'Nyhavn',
+    country: 'Denmark',
+    countryCode: 'DK',
+    imageUrl: 'https://images.pexels.com/photos/614690/pexels-photo-614690.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Germany'],
+    languages: ['Danish'],
+    latitude: 55.6793,
+    longitude: 12.5901,
+  },
+  {
+    id: 108,
+    landmark: 'Al-Ula',
+    country: 'Saudi Arabia',
+    countryCode: 'SA',
+    imageUrl: 'https://images.pexels.com/photos/9944390/pexels-photo-9944390.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Jordan', 'Iraq', 'Kuwait', 'Qatar', 'UAE', 'Oman', 'Yemen'],
+    languages: ['Arabic'],
+    latitude: 26.6136,
+    longitude: 37.9253,
+  },
+  {
+    id: 109,
+    landmark: 'Zuma Rock',
+    country: 'Nigeria',
+    countryCode: 'NG',
+    imageUrl: 'https://images.pexels.com/photos/8473212/pexels-photo-8473212.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Benin', 'Cameroon', 'Chad', 'Niger'],
+    languages: ['English'],
+    latitude: 9.1287,
+    longitude: 7.2343,
+  },
+  {
+    id: 110,
+    landmark: 'Cape Coast Castle',
+    country: 'Ghana',
+    countryCode: 'GH',
+    imageUrl: 'https://images.pexels.com/photos/13172088/pexels-photo-13172088.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Burkina Faso', 'Ivory Coast', 'Togo'],
+    languages: ['English'],
+    latitude: 5.1037,
+    longitude: -1.2407,
+  },
+  {
+    id: 111,
+    landmark: 'African Renaissance Monument',
+    country: 'Senegal',
+    countryCode: 'SN',
+    imageUrl: 'https://images.pexels.com/photos/14851139/pexels-photo-14851139.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Africa',
+    neighbors: ['Gambia', 'Guinea', 'Guinea-Bissau', 'Mali', 'Mauritania'],
+    languages: ['French'],
+    latitude: 14.7231,
+    longitude: -17.4939,
+  },
+  {
+    id: 112,
+    landmark: 'Arenal Volcano',
+    country: 'Costa Rica',
+    countryCode: 'CR',
+    imageUrl: 'https://images.pexels.com/photos/1075929/pexels-photo-1075929.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'North America',
+    neighbors: ['Nicaragua', 'Panama'],
+    languages: ['Spanish'],
+    latitude: 10.4635,
+    longitude: -84.7034,
+  },
+  {
+    id: 114,
+    landmark: 'Lake Bled',
+    country: 'Slovenia',
+    countryCode: 'SI',
+    imageUrl: 'https://images.pexels.com/photos/163046/bled-lake-church-of-the-assumption-slovenia-163046.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Austria', 'Croatia', 'Hungary', 'Italy'],
+    languages: ['Slovene'],
+    latitude: 46.3636,
+    longitude: 14.0936,
+  },
+  {
+    id: 115,
+    landmark: 'Sigiriya',
+    country: 'Sri Lanka',
+    countryCode: 'LK',
+    imageUrl: 'https://images.pexels.com/photos/1602116/pexels-photo-1602116.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: [],
+    languages: ['Sinhala', 'Tamil'],
+    latitude: 7.9575,
+    longitude: 80.7600,
+  },
+  {
+    id: 119,
+    landmark: 'Vianden Castle',
+    country: 'Luxembourg',
+    countryCode: 'LU',
+    imageUrl: 'https://images.pexels.com/photos/1589139/pexels-photo-1589139.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Belgium', 'France', 'Germany'],
+    languages: ['Luxembourgish', 'French', 'German'],
+    latitude: 49.9351,
+    longitude: 6.2030,
+  },
+  {
+    id: 120,
+    landmark: 'Old City of Baku',
+    country: 'Azerbaijan',
+    countryCode: 'AZ',
+    imageUrl: 'https://images.pexels.com/photos/6301198/pexels-photo-6301198.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Armenia', 'Georgia', 'Iran', 'Russia', 'Turkey'],
+    languages: ['Azerbaijani'],
+    latitude: 40.3659,
+    longitude: 49.8324,
+  },
+  {
+    id: 122,
+    landmark: 'Mostar Bridge (Stari Most)',
+    country: 'Bosnia and Herzegovina',
+    countryCode: 'BA',
+    imageUrl: 'https://images.pexels.com/photos/227577/pexels-photo-227577.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Croatia', 'Montenegro', 'Serbia'],
+    languages: ['Bosnian', 'Croatian', 'Serbian'],
+    latitude: 43.3373,
+    longitude: 17.8150,
+  },
+  {
+    id: 123,
+    landmark: 'Rock-Hewn Churches of Ivanovo',
+    country: 'Bulgaria',
+    countryCode: 'BG',
+    imageUrl: 'https://images.pexels.com/photos/5038891/pexels-photo-5038891.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Europe',
+    neighbors: ['Greece', 'North Macedonia', 'Romania', 'Serbia', 'Turkey'],
+    languages: ['Bulgarian'],
+    latitude: 43.7000,
+    longitude: 25.9833,
+  },
+  {
+    id: 124,
+    landmark: 'Samarkand Registan',
+    country: 'Uzbekistan',
+    countryCode: 'UZ',
+    imageUrl: 'https://images.pexels.com/photos/4144185/pexels-photo-4144185.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Afghanistan', 'Kazakhstan', 'Kyrgyzstan', 'Tajikistan', 'Turkmenistan'],
+    languages: ['Uzbek'],
+    latitude: 39.6548,
+    longitude: 66.9750,
+  },
+  // --- NEW ASIAN LANDMARKS START HERE ---
+  {
+    id: 125,
+    landmark: 'Badshahi Mosque',
+    country: 'Pakistan',
+    countryCode: 'PK',
+    imageUrl: 'https://images.pexels.com/photos/11098933/pexels-photo-11098933.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['India', 'Afghanistan', 'Iran', 'China'],
+    languages: ['Urdu', 'English'],
+    latitude: 31.5880,
+    longitude: 74.3110,
+  },
+  {
+    id: 126,
+    landmark: 'Naqsh-e Jahan Square',
+    country: 'Iran',
+    countryCode: 'IR',
+    imageUrl: 'https://images.pexels.com/photos/15694701/pexels-photo-15694701/free-photo-of-naqsh-e-jahan-square-in-isfahan.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Iraq', 'Turkey', 'Armenia', 'Azerbaijan', 'Turkmenistan', 'Afghanistan', 'Pakistan'],
+    languages: ['Persian'],
+    latitude: 32.6576,
+    longitude: 51.6775,
+  },
+  {
+    id: 127,
+    landmark: 'Gergeti Trinity Church',
+    country: 'Georgia',
+    countryCode: 'GE',
+    imageUrl: 'https://images.pexels.com/photos/1799904/pexels-photo-1799904.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Russia', 'Turkey', 'Armenia', 'Azerbaijan'],
+    languages: ['Georgian'],
+    latitude: 42.6631,
+    longitude: 44.6200,
+  },
+  {
+    id: 128,
+    landmark: 'Khor Virap',
+    country: 'Armenia',
+    countryCode: 'AM',
+    imageUrl: 'https://images.pexels.com/photos/5950438/pexels-photo-5950438.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Georgia', 'Azerbaijan', 'Iran', 'Turkey'],
+    languages: ['Armenian'],
+    latitude: 39.8784,
+    longitude: 44.5762,
+  },
+  {
+    id: 129,
+    landmark: 'Baiterek Tower',
+    country: 'Kazakhstan',
+    countryCode: 'KZ',
+    imageUrl: 'https://images.pexels.com/photos/8480749/pexels-photo-8480749.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Russia', 'China', 'Kyrgyzstan', 'Uzbekistan', 'Turkmenistan'],
+    languages: ['Kazakh', 'Russian'],
+    latitude: 51.1283,
+    longitude: 71.4304,
+  },
+  {
+    id: 130,
+    landmark: 'Taipei 101',
+    country: 'Taiwan',
+    countryCode: 'TW',
+    imageUrl: 'https://images.pexels.com/photos/1529853/pexels-photo-1529853.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: [],
+    languages: ['Mandarin Chinese'],
+    latitude: 25.0339,
+    longitude: 121.5645,
+  },
+  {
+    id: 131,
+    landmark: 'Genghis Khan Statue',
+    country: 'Mongolia',
+    countryCode: 'MN',
+    imageUrl: 'https://images.pexels.com/photos/14856015/pexels-photo-14856015.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['Russia', 'China'],
+    languages: ['Mongolian'],
+    latitude: 47.8086,
+    longitude: 107.5332,
+  },
+  {
+    id: 132,
+    landmark: 'Sultan Qaboos Grand Mosque',
+    country: 'Oman',
+    countryCode: 'OM',
+    imageUrl: 'https://images.pexels.com/photos/4049871/pexels-photo-4049871.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1',
+    continent: 'Asia',
+    neighbors: ['United Arab Emirates', 'Saudi Arabia', 'Yemen'],
+    languages: ['Arabic'],
+    latitude: 23.5855,
+    longitude: 58.3888,
+  }
+];
+
+// The code below automatically recalculates the continent lists and counts.
+// No changes are needed here.
+export const availableContinents = [
+  ...new Set(gameData.map(item => item.continent).filter(Boolean) as string[])
+].sort();
+
+export const continentQuestionCounts = gameData.reduce((acc, curr) => {
+  if (curr.continent) {
+    acc[curr.continent] = (acc[curr.continent] || 0) + 1;
+  }
+  return acc;
+}, {} as Record<string, number>);
+</file>
+
+<file path="src/index.css">
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+</file>
+
+<file path="src/main.tsx">
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.tsx';
+import './index.css';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+</file>
+
+<file path="src/types/index.ts">
+export interface LandmarkData {
+  id: number;
+  landmark: string;
+  country: string;
+  countryCode: string; // ISO 3166-1 alpha-2 code (e.g., "FR", "US")
+  imageUrl: string;
+  // hint?: string; // Deprecated or use as a general fallback if new hint types are missing
+
+  // New Hint Fields
+  continent?: string;
+  neighbors?: string[]; // Array of neighboring country names
+  languages?: string[]; // Array of primary languages
+
+  // Coordinates for distance/direction hint
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface CountryData {
+  id: number;
+  name: string;
+  position: {
+    x: number;
+    y: number;
+  };
+  size: number;
+}
+
+export interface CountryFeature {
+  type: string;
+  properties: {
+    name: string;
+  };
+  geometry: {
+    type: string;
+    coordinates: number[][][]; // Or any for more complex geometries
+  };
+}
+</file>
+
+<file path="src/utils/helpers.ts">
+import { geoCentroid } from 'd3-geo';
+import { CountryFeature } from '../types';
+
+/**
+ * Shuffle an array using the Fisher-Yates algorithm
+ */
+export function shuffle<T>(array: T[]): T[] {
+  const newArray = [...array];
+  for (let i = newArray.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+  }
+  return newArray;
+}
+
+// --- New Helper Functions for Distance and Direction ---
+
+function deg2rad(deg: number): number {
+  return deg * (Math.PI / 180);
+}
+
+function rad2deg(rad: number): number {
+  return rad * (180 / Math.PI);
+}
+
+/**
+ * Calculates the distance between two lat/lon points using the Haversine formula.
+ * @returns Distance in kilometers, rounded.
+ */
+export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371; // Radius of the Earth in km
+  const dLat = deg2rad(lat2 - lat1);
+  const dLon = deg2rad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const distance = R * c;
+  return Math.round(distance);
+}
+
+/**
+ * Calculates the initial bearing from point 1 to point 2.
+ * @returns Bearing in degrees (0-360).
+ */
+export function calculateBearing(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const φ1 = deg2rad(lat1);
+  const φ2 = deg2rad(lat2);
+  const λ1 = deg2rad(lon1);
+  const λ2 = deg2rad(lon2);
+
+  const y = Math.sin(λ2 - λ1) * Math.cos(φ2);
+  const x = Math.cos(φ1) * Math.sin(φ2) -
+            Math.sin(φ1) * Math.cos(φ2) * Math.cos(λ2 - λ1);
+  const θ = Math.atan2(y, x);
+  const brng = (rad2deg(θ) + 360) % 360; // normalize to 0-360
+  return brng;
+}
+
+/**
+ * Converts a bearing angle (in degrees) to a cardinal/intercardinal direction string.
+ * (e.g., "North", "North-East")
+ */
+export function getDirection(bearing: number): string {
+  const directions = [
+    'North', 'North-East', 'East', 'South-East',
+    'South', 'South-West', 'West', 'North-West'
+  ];
+  // Each slice is 360/8 = 45 degrees.
+  // Add 22.5 (45/2) to center the slices around the directions.
+  // e.g. North is 337.5 (-22.5) to 22.5 degrees.
+  const index = Math.floor((bearing + 22.5) / 45) % 8;
+  return directions[index];
+}
+
+/**
+ * Calculates the centroid of a GeoJSON feature.
+ * @returns [longitude, latitude] or null if calculation fails or feature is invalid.
+ */
+export function getCountryCentroid(feature: CountryFeature): [number, number] | null {
+    if (feature && feature.geometry) {
+        // d3-geo's geoCentroid expects a GeoJSON Feature object.
+        // Our CountryFeature type should be compatible.
+        const centroid = geoCentroid(feature as any); // Use 'as any' if type compatibility issues arise, though CountryFeature should align.
+        // Ensure centroid is valid numbers
+        if (centroid && !isNaN(centroid[0]) && !isNaN(centroid[1])) {
+            return centroid; // Returns [longitude, latitude]
+        }
+    }
+    console.warn("Could not calculate centroid for feature:", feature);
+    return null;
+}
+</file>
+
+<file path="src/utils/sound.ts">
+// A map of sound names to their audio objects
+const sounds: { [key: string]: HTMLAudioElement } = {};
+let isMuted = false;
+
+// Preload sounds for better performance
+export const preloadSounds = () => {
+  sounds.correct = new Audio('/sounds/correct.mp3');
+  sounds.incorrect = new Audio('/sounds/incorrect.mp3');
+  sounds.click = new Audio('/sounds/click.mp3');
+
+  // Set volumes if needed
+  sounds.click.volume = 0.5;
+};
+
+export const playSound = (soundName: 'correct' | 'incorrect' | 'click') => {
+  if (isMuted) return; // Don't play sound if muted
+
+  const sound = sounds[soundName];
+  if (sound) {
+    // Rewind to the start in case it's played again quickly
+    sound.currentTime = 0;
+    sound.play().catch(error => console.error(`Error playing sound: ${soundName}`, error));
+  }
+};
+
+// New function to toggle the mute state
+export const toggleMute = (): boolean => {
+  isMuted = !isMuted;
+  return isMuted;
+};
+</file>
+
+<file path="src/vite-env.d.ts">
+/// <reference types="vite/client" />
+</file>
+
+<file path="tailwind.config.js">
+/** @type {import('tailwindcss').Config} */
+import defaultTheme from 'tailwindcss/defaultTheme';
+
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Poppins', ...defaultTheme.fontFamily.sans],
+      },
+      keyframes: {
+        'fade-in': { /* ... */ },
+        'shake': { /* ... */ },
+        'pulse-green': { /* ... */ },
+        // New animation for the score
+        'pop': {
+          '0%, 100%': { transform: 'scale(1)', color: '#fcd34d' }, // yellow-400
+          '50%': { transform: 'scale(1.3)', color: '#fef08a' }, // yellow-200
+        }
+      },
+      animation: {
+        'fade-in': 'fade-in 0.5s ease-out forwards',
+        'shake': 'shake 0.5s ease-in-out',
+        'pulse-green': 'pulse-green 0.8s ease-in-out 2',
+        // Define the pop animation
+        'pop': 'pop 0.4s ease-out',
+      },
+    },
+  },
+  plugins: [],
+};
+</file>
+
+<file path="tsconfig.app.json">
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}
+</file>
+
+<file path="tsconfig.json">
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+</file>
+
+<file path="tsconfig.node.json">
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["vite.config.ts"]
+}
+</file>
+
+<file path="vite.config.ts">
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+// https://vitejs.dev/config/
+export default defineConfig({
+  plugins: [react()],
+  optimizeDeps: {
+    // Remove 'lucide-react' from exclude, or if it's the only one,
+    // you can remove the exclude array or the entire optimizeDeps section
+    // if this was its only purpose.
+    // For example:
+    // exclude: [], // if you have other exclusions you want to keep
+    // OR, if lucide-react was the only one:
+  },
+  // If optimizeDeps was only for excluding lucide-react, you can remove
+  // the optimizeDeps key entirely:
+  // optimizeDeps: {}, // or just remove the key
+});
+</file>
+
+<file path="vite.config.ts.timestamp-1746989700046-e81f6865a28918.mjs">
+// vite.config.ts
+import { defineConfig } from "file:///home/project/node_modules/vite/dist/node/index.js";
+import react from "file:///home/project/node_modules/@vitejs/plugin-react/dist/index.mjs";
+var vite_config_default = defineConfig({
+  plugins: [react()],
+  optimizeDeps: {
+    exclude: ["lucide-react"]
+  }
+});
+export {
+  vite_config_default as default
+};
+//# sourceMappingURL=data:application/json;base64,ewogICJ2ZXJzaW9uIjogMywKICAic291cmNlcyI6IFsidml0ZS5jb25maWcudHMiXSwKICAic291cmNlc0NvbnRlbnQiOiBbImNvbnN0IF9fdml0ZV9pbmplY3RlZF9vcmlnaW5hbF9kaXJuYW1lID0gXCIvaG9tZS9wcm9qZWN0XCI7Y29uc3QgX192aXRlX2luamVjdGVkX29yaWdpbmFsX2ZpbGVuYW1lID0gXCIvaG9tZS9wcm9qZWN0L3ZpdGUuY29uZmlnLnRzXCI7Y29uc3QgX192aXRlX2luamVjdGVkX29yaWdpbmFsX2ltcG9ydF9tZXRhX3VybCA9IFwiZmlsZTovLy9ob21lL3Byb2plY3Qvdml0ZS5jb25maWcudHNcIjtpbXBvcnQgeyBkZWZpbmVDb25maWcgfSBmcm9tICd2aXRlJztcbmltcG9ydCByZWFjdCBmcm9tICdAdml0ZWpzL3BsdWdpbi1yZWFjdCc7XG5cbi8vIGh0dHBzOi8vdml0ZWpzLmRldi9jb25maWcvXG5leHBvcnQgZGVmYXVsdCBkZWZpbmVDb25maWcoe1xuICBwbHVnaW5zOiBbcmVhY3QoKV0sXG4gIG9wdGltaXplRGVwczoge1xuICAgIGV4Y2x1ZGU6IFsnbHVjaWRlLXJlYWN0J10sXG4gIH0sXG59KTtcbiJdLAogICJtYXBwaW5ncyI6ICI7QUFBeU4sU0FBUyxvQkFBb0I7QUFDdFAsT0FBTyxXQUFXO0FBR2xCLElBQU8sc0JBQVEsYUFBYTtBQUFBLEVBQzFCLFNBQVMsQ0FBQyxNQUFNLENBQUM7QUFBQSxFQUNqQixjQUFjO0FBQUEsSUFDWixTQUFTLENBQUMsY0FBYztBQUFBLEVBQzFCO0FBQ0YsQ0FBQzsiLAogICJuYW1lcyI6IFtdCn0K
+</file>
+
+<file path="package.json">
+{
+  "name": "vite-react-typescript-starter",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "d3-geo": "^3.1.0",
+    "d3-selection": "^3.0.0",
+    "d3-zoom": "^3.0.0",
+    "lucide-react": "^0.344.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "topojson-client": "^3.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.9.1",
+    "@types/d3-geo": "^3.1.0",
+    "@types/d3-selection": "^3.0.11",
+    "@types/d3-zoom": "^3.0.8",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@types/topojson-client": "^3.1.4",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.18",
+    "eslint": "^9.9.1",
+    "eslint-plugin-react-hooks": "^5.1.0-rc.0",
+    "eslint-plugin-react-refresh": "^0.4.11",
+    "globals": "^15.9.0",
+    "postcss": "^8.4.35",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.5.3",
+    "typescript-eslint": "^8.3.0",
+    "vite": "^5.4.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
+</file>
+
+</files>
